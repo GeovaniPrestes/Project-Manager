@@ -286,3 +286,94 @@ export async function readMarkdown(
 
     return readFile(realFilePath, 'utf-8')
 }
+
+const ASSET_MIME_TYPES: Record<string, string> = {
+    '.png': 'image/png',
+    '.jpg': 'image/jpeg',
+    '.jpeg': 'image/jpeg',
+    '.gif': 'image/gif',
+    '.webp': 'image/webp',
+    '.svg': 'image/svg+xml',
+    '.bmp': 'image/bmp',
+    '.avif': 'image/avif',
+    '.pdf': 'application/pdf',
+    '.mp3': 'audio/mpeg',
+    '.wav': 'audio/wav',
+    '.ogg': 'audio/ogg',
+    '.mp4': 'video/mp4',
+    '.webm': 'video/webm'
+}
+
+export async function readAsset(
+    relativePath: string
+): Promise<{ mimeType: string; data: string }> {
+    const vaultPath = await getVaultPath()
+
+    if (!vaultPath) {
+        throw new Error('Nenhum Vault do Obsidian foi selecionado.')
+    }
+
+    if (
+        typeof relativePath !== 'string' ||
+        !relativePath.trim() ||
+        isAbsolute(relativePath)
+    ) {
+        throw new Error('Caminho do anexo inválido.')
+    }
+
+    const absoluteVaultPath = await realpath(resolve(vaultPath))
+    const absoluteFilePath = resolve(
+        absoluteVaultPath,
+        relativePath
+    )
+
+    const resolvedRelativePath = relative(
+        absoluteVaultPath,
+        absoluteFilePath
+    )
+
+    if (
+        resolvedRelativePath === '..' ||
+        resolvedRelativePath.startsWith(
+            `..${process.platform === 'win32' ? '\\' : '/'}`
+        )
+    ) {
+        throw new Error('Acesso fora do Vault não permitido.')
+    }
+
+    const extension = extname(absoluteFilePath).toLowerCase()
+    const mimeType = ASSET_MIME_TYPES[extension]
+
+    if (!mimeType) {
+        throw new Error('Tipo de anexo não suportado.')
+    }
+
+    const realFilePath = await realpath(absoluteFilePath)
+    const realRelativePath = relative(
+        absoluteVaultPath,
+        realFilePath
+    )
+
+    if (
+        realRelativePath === '..' ||
+        realRelativePath.startsWith(
+            `..${process.platform === 'win32' ? '\\' : '/'}`
+        ) ||
+        isAbsolute(realRelativePath)
+    ) {
+        throw new Error('Acesso fora do Vault não permitido.')
+    }
+
+    const fileStats = await stat(realFilePath)
+
+    if (!fileStats.isFile()) {
+        throw new Error('O caminho informado não é um arquivo.')
+    }
+
+    const content = await readFile(realFilePath)
+
+    return {
+        mimeType,
+        data: content.toString('base64')
+    }
+}

@@ -7,7 +7,8 @@ import {
     getVaultPath,
     setVaultPath,
     scanVault,
-    readMarkdown
+    readMarkdown,
+    readAsset
 } from '../services/BookService.js'
 
 export function registerBooksIpc(): void {
@@ -56,6 +57,13 @@ export function registerBooksIpc(): void {
         BOOKS_IPC_CHANNELS.READ_MARKDOWN,
         async (_event, relativePath: string) => {
             return readMarkdown(relativePath)
+        }
+    )
+
+    ipcMain.handle(
+        BOOKS_IPC_CHANNELS.READ_ASSET,
+        async (_event, relativePath: string) => {
+            return readAsset(relativePath)
         }
     )
 }

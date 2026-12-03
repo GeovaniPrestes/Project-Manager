@@ -111,6 +111,12 @@ const booksApi: BooksApi = {
         ipcRenderer.invoke(
             BOOKS_IPC_CHANNELS.READ_MARKDOWN,
             relativePath
+        ),
+
+    readAsset: (relativePath: string) =>
+        ipcRenderer.invoke(
+            BOOKS_IPC_CHANNELS.READ_ASSET,
+            relativePath
         )
 }
 
