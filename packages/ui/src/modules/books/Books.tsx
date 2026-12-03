@@ -7,8 +7,11 @@ import {
     HardDrive,
     AlertCircle,
     ChevronDown,
-    ChevronRight
+    ChevronRight,
+    ArrowLeft
 } from 'lucide-react'
+import ReactMarkdown, { type Components } from 'react-markdown'
+import remarkGfm from 'remark-gfm'
 
 import type {
     BookData,
@@ -77,8 +80,9 @@ function BookTree({
                     <button
                         key={node.relativePath}
                         type="button"
-                        className={`books-tree-file ${selectedFile === node.relativePath ? 'selected' : ''
-                            }`}
+                        className={`books-tree-file ${
+                            selectedFile === node.relativePath ? 'selected' : ''
+                        }`}
                         onClick={() => onSelectFile(node.relativePath)}
                     >
                         <FileText size={15} />
@@ -102,12 +106,37 @@ function BookTree({
     )
 }
 
+function getAllFiles(nodes: BookNodeData[]): Extract<BookNodeData, { type: 'file' }>[] {
+    const files: Extract<BookNodeData, { type: 'file' }>[] = []
+
+    for (const node of nodes) {
+        if (node.type === 'file') {
+            files.push(node)
+        } else {
+            files.push(...getAllFiles(node.children))
+        }
+    }
+
+    return files
+}
+
+function normalizeWikiTarget(target: string): string {
+    return decodeURIComponent(target)
+        .replace(/\\/g, '/')
+        .replace(/\.md$/i, '')
+        .replace(/#.*$/, '')
+        .trim()
+        .toLowerCase()
+}
+
 function Books() {
     const [vaultPath, setVaultPath] = useState<string | null>(null)
     const [books, setBooks] = useState<BookData[]>([])
     const [selectedFile, setSelectedFile] = useState<string | null>(null)
+    const [markdown, setMarkdown] = useState('')
     const [loading, setLoading] = useState(true)
     const [scanning, setScanning] = useState(false)
+    const [reading, setReading] = useState(false)
     const [error, setError] = useState<string | null>(null)
 
     async function loadBooks() {
@@ -125,6 +154,26 @@ function Books() {
             )
         } finally {
             setScanning(false)
+        }
+    }
+
+    async function openFile(relativePath: string) {
+        setSelectedFile(relativePath)
+        setReading(true)
+        setError(null)
+        setMarkdown('')
+
+        try {
+            const content = await window.booksApi.readMarkdown(relativePath)
+            setMarkdown(content)
+        } catch (err) {
+            setError(
+                err instanceof Error
+                    ? err.message
+                    : 'Não foi possível ler o capítulo.'
+            )
+        } finally {
+            setReading(false)
         }
     }
 
@@ -160,6 +209,7 @@ function Books() {
             if (path) {
                 setVaultPath(path)
                 setSelectedFile(null)
+                setMarkdown('')
                 await loadBooks()
             }
         } catch (err) {
@@ -171,7 +221,76 @@ function Books() {
         }
     }
 
-    const totalBooks = books.length
+    function findWikiTarget(target: string): string | null {
+        const normalizedTarget = normalizeWikiTarget(target)
+
+        const allFiles = books.flatMap(book =>
+            getAllFiles(book.children)
+        )
+
+        const exactMatch = allFiles.find(file =>
+            normalizeWikiTarget(file.relativePath) === normalizedTarget
+        )
+
+        if (exactMatch) {
+            return exactMatch.relativePath
+        }
+
+        const nameMatch = allFiles.find(file =>
+            normalizeWikiTarget(file.name) === normalizedTarget
+        )
+
+        return nameMatch?.relativePath ?? null
+    }
+
+    const markdownComponents: Components = {
+        a: ({ href, children }) => {
+            if (href?.startsWith('obsidian-link:')) {
+                const target = decodeURIComponent(
+                    href.replace('obsidian-link:', '')
+                )
+
+                const resolvedPath = findWikiTarget(target)
+
+                return (
+                    <button
+                        type="button"
+                        className="books-wiki-link"
+                        disabled={!resolvedPath}
+                        onClick={() => {
+                            if (resolvedPath) {
+                                void openFile(resolvedPath)
+                            }
+                        }}
+                    >
+                        {children}
+                    </button>
+                )
+            }
+
+            return (
+                <a
+                    href={href}
+                    target="_blank"
+                    rel="noreferrer"
+                >
+                    {children}
+                </a>
+            )
+        }
+    }
+
+    function prepareMarkdown(content: string): string {
+        return content.replace(
+            /!?\[\[([^\]]+)\]\]/g,
+            (_match, rawTarget: string) => {
+                const [target, alias] = rawTarget.split('|')
+                const label = (alias || target).trim()
+
+                return `[${label}](obsidian-link:${encodeURIComponent(target.trim())})`
+            }
+        )
+    }
 
     if (loading) {
         return (
@@ -180,6 +299,8 @@ function Books() {
             </div>
         )
     }
+
+    const totalBooks = books.length
 
     return (
         <div className="books-page">
@@ -252,42 +373,94 @@ function Books() {
                     </button>
                 </div>
             ) : (
-                <div className="books-library">
-                    <div className="books-library-header">
-                        <div>
-                            <h2>Minha biblioteca</h2>
-                            <span>
-                                {totalBooks} {totalBooks === 1 ? 'livro' : 'livros'}
-                            </span>
+                <div className={`books-workspace ${selectedFile ? 'reading' : ''}`}>
+                    <aside className="books-library">
+                        <div className="books-library-header">
+                            <div>
+                                <h2>Minha biblioteca</h2>
+                                <span>
+                                    {totalBooks} {totalBooks === 1 ? 'livro' : 'livros'}
+                                </span>
+                            </div>
                         </div>
-                    </div>
 
-                    {books.length === 0 ? (
-                        <div className="books-empty-library">
-                            <BookOpen size={28} />
-                            <p>Nenhum livro com arquivos Markdown foi encontrado.</p>
-                        </div>
-                    ) : (
-                        <div className="books-list">
-                            {books.map(book => (
-                                <div
-                                    key={book.relativePath}
-                                    className="books-card"
-                                >
-                                    <div className="books-card-header">
-                                        <BookOpen size={19} />
-                                        <h3>{book.name}</h3>
+                        {books.length === 0 ? (
+                            <div className="books-empty-library">
+                                <BookOpen size={28} />
+                                <p>Nenhum livro com arquivos Markdown foi encontrado.</p>
+                            </div>
+                        ) : (
+                            <div className="books-list">
+                                {books.map(book => (
+                                    <div
+                                        key={book.relativePath}
+                                        className="books-card"
+                                    >
+                                        <div className="books-card-header">
+                                            <BookOpen size={19} />
+                                            <h3>{book.name}</h3>
+                                        </div>
+
+                                        <BookTree
+                                            nodes={book.children}
+                                            onSelectFile={openFile}
+                                            selectedFile={selectedFile}
+                                        />
                                     </div>
+                                ))}
+                            </div>
+                        )}
+                    </aside>
 
-                                    <BookTree
-                                        nodes={book.children}
-                                        onSelectFile={setSelectedFile}
-                                        selectedFile={selectedFile}
-                                    />
+                    <section className="books-reader">
+                        {selectedFile ? (
+                            <>
+                                <div className="books-reader-header">
+                                    <button
+                                        type="button"
+                                        className="books-reader-back"
+                                        onClick={() => {
+                                            setSelectedFile(null)
+                                            setMarkdown('')
+                                            setError(null)
+                                        }}
+                                    >
+                                        <ArrowLeft size={16} />
+                                        Biblioteca
+                                    </button>
+
+                                    <span>
+                                        {selectedFile.split('/').pop()?.replace(/\.md$/i, '')}
+                                    </span>
                                 </div>
-                            ))}
-                        </div>
-                    )}
+
+                                <div className="books-reader-content">
+                                    {reading ? (
+                                        <div className="books-loading">
+                                            Carregando capítulo...
+                                        </div>
+                                    ) : (
+                                        <article className="books-markdown">
+                                            <ReactMarkdown
+                                                remarkPlugins={[remarkGfm]}
+                                                components={markdownComponents}
+                                            >
+                                                {prepareMarkdown(markdown)}
+                                            </ReactMarkdown>
+                                        </article>
+                                    )}
+                                </div>
+                            </>
+                        ) : (
+                            <div className="books-reader-empty">
+                                <BookOpen size={36} />
+                                <h2>Selecione um capítulo</h2>
+                                <p>
+                                    Escolha um arquivo na biblioteca para começar a leitura.
+                                </p>
+                            </div>
+                        )}
+                    </section>
                 </div>
             )}
         </div>
