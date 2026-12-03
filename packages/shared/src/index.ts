@@ -17,3 +17,12 @@ export {
     TIMER_IPC_CHANNELS,
     BOOKS_IPC_CHANNELS
 } from './constants/ipc.js'
+
+export type {
+    BookData,
+    BookNodeData,
+    BookFileData,
+    BookFolderData,
+    BookCategory,
+    BookAssetData
+} from './types/book.js'

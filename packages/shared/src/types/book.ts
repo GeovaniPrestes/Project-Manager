@@ -23,3 +23,8 @@ export interface BookData {
     relativePath: string
     children: BookNodeData[]
 }
+
+export interface BookAssetData {
+    mimeType: string
+    data: string
+}

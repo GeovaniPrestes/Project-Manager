@@ -34,5 +34,6 @@ export const BOOKS_IPC_CHANNELS = {
     GET_VAULT_PATH: 'books:get-vault-path',
     SELECT_VAULT: 'books:select-vault',
     SCAN_VAULT: 'books:scan-vault',
-    READ_MARKDOWN: 'books:read-markdown'
+    READ_MARKDOWN: 'books:read-markdown',
+    READ_ASSET: 'books:read-asset'
 } as const
