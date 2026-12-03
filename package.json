@@ -11,12 +11,14 @@
         "preview": "electron-vite preview"
     },
     "dependencies": {
+        "@project-manager/shared": "*",
         "lucide-react": "^1.77.0",
         "react": "^19.3.1",
         "react-dom": "^19.3.1",
+        "react-markdown": "^10.1.0",
+        "remark-gfm": "^4.0.1",
         "sequelize": "^6.37.8",
-        "sqlite3": "^6.0.1",
-        "@project-manager/shared": "*"
+        "sqlite3": "^6.0.1"
     },
     "devDependencies": {
         "@types/node": "^24.19.2",
