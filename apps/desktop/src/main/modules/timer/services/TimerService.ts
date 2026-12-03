@@ -15,6 +15,7 @@ import type {
 let timerInterval: ReturnType<typeof setInterval> | null = null
 let isTicking = false
 let tickPromise: Promise<void> | null = null
+let lastTickAt: number | null = null
 
 const FOCUS_DURATION_SECONDS = 50 * 60
 const BREAK_DURATION_SECONDS = 10 * 60
@@ -98,6 +99,21 @@ async function tickTimer(): Promise<void> {
     isTicking = true
 
     try {
+        if (lastTickAt === null) {
+            lastTickAt = Date.now()
+            return
+        }
+
+        const now = Date.now()
+
+        const elapsedSeconds = Math.floor(
+            (now - lastTickAt) / 1000
+        )
+
+        if (elapsedSeconds <= 0) {
+            return
+        }
+
         const session = await TimerSession.findOne({
             where: { status: 'running' },
             order: [['createdAt', 'DESC']]
@@ -108,33 +124,42 @@ async function tickTimer(): Promise<void> {
             return
         }
 
-        const remainingSeconds = Math.max(
-            session.remainingSeconds - 1,
-            0
-        )
-
-        const workedSeconds =
-            session.workedSeconds +
-            (session.phase === 'focus' ? 1 : 0)
-
+        let remainingSeconds = session.remainingSeconds
+        let workedSeconds = session.workedSeconds
         let phase = session.phase
-        let nextRemainingSeconds = remainingSeconds
+        let elapsed = elapsedSeconds
 
-        if (remainingSeconds === 0) {
-            if (session.phase === 'focus') {
-                phase = 'break'
-                nextRemainingSeconds = session.breakDurationSeconds
-            } else {
-                phase = 'focus'
-                nextRemainingSeconds = session.focusDurationSeconds
+        while (elapsed > 0) {
+            const consumedSeconds = Math.min(
+                elapsed,
+                remainingSeconds
+            )
+
+            if (phase === 'focus') {
+                workedSeconds += consumedSeconds
+            }
+
+            remainingSeconds -= consumedSeconds
+            elapsed -= consumedSeconds
+
+            if (remainingSeconds === 0) {
+                if (phase === 'focus') {
+                    phase = 'break'
+                    remainingSeconds = session.breakDurationSeconds
+                } else {
+                    phase = 'focus'
+                    remainingSeconds = session.focusDurationSeconds
+                }
             }
         }
 
         await session.update({
             phase,
-            remainingSeconds: nextRemainingSeconds,
+            remainingSeconds,
             workedSeconds
         })
+
+        lastTickAt += elapsedSeconds * 1000
 
         notifyTimerUpdate(session)
     } catch (error) {
@@ -148,6 +173,8 @@ function startTimerInterval(): void {
     if (timerInterval) {
         return
     }
+
+lastTickAt = Date.now()
 
     timerInterval = setInterval(() => {
         if (tickPromise) {
