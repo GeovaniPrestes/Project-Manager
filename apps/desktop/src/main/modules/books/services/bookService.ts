@@ -1,6 +1,12 @@
 import { app } from 'electron'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { mkdir, readFile, writeFile, readdir, stat, realpath } from 'node:fs/promises'
+import { join, resolve, relative, extname, basename, isAbsolute } from 'node:path'
+
+import type {
+    BookData,
+    BookNodeData,
+    BookCategory,
+} from '@project-manager/shared'
 
 const CONFIG_DIRECTORY = 'books'
 const CONFIG_FILE = 'config.json'
@@ -18,10 +24,8 @@ function getConfigPath(): string {
 }
 
 async function readConfig(): Promise<BooksConfig> {
-    const configPath = getConfigPath()
-
     try {
-        const content = await readFile(configPath, 'utf-8')
+        const content = await readFile(getConfigPath(), 'utf-8')
         const config = JSON.parse(content) as BooksConfig
 
         return {
@@ -37,7 +41,6 @@ async function readConfig(): Promise<BooksConfig> {
 
 export async function getVaultPath(): Promise<string | null> {
     const config = await readConfig()
-
     return config.vaultPath
 }
 
@@ -51,11 +54,235 @@ export async function setVaultPath(
 
     await mkdir(directory, { recursive: true })
 
-    const config: BooksConfig = { vaultPath }
-
     await writeFile(
         getConfigPath(),
-        JSON.stringify(config, null, 4),
+        JSON.stringify({ vaultPath }, null, 4),
         'utf-8'
     )
+}
+
+function classifyBookFile(relativePath: string): BookCategory {
+    const normalized = relativePath
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+
+    if (
+        /capitulos?[-_/ ]*finais/.test(normalized) ||
+        /finais[-_/ ]*capitulos?/.test(normalized)
+    ) {
+        return 'final'
+    }
+
+    if (
+        /capitulos?[-_/ ]*testes?/.test(normalized) ||
+        /testes?[-_/ ]*capitulos?/.test(normalized)
+    ) {
+        return 'test'
+    }
+
+    return 'other'
+}
+
+async function countWords(content: string): Promise<number> {
+    const text = content
+        .replace(/```[\s\S]*?```/g, ' ')
+        .replace(/`[^`]*`/g, ' ')
+        .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
+        .replace(/\[[^\]]*\]\([^)]*\)/g, ' ')
+        .replace(/[#>*_~|]/g, ' ')
+        .trim()
+
+    if (!text) return 0
+
+    return text.split(/\s+/).filter(Boolean).length
+}
+
+async function scanDirectory(
+    vaultPath: string,
+    directoryPath: string
+): Promise<BookNodeData[]> {
+    const entries = await readdir(directoryPath, {
+        withFileTypes: true
+    })
+
+    const nodes: BookNodeData[] = []
+
+    for (const entry of entries) {
+        if (entry.name === '.obsidian' || entry.name.startsWith('.')) {
+            continue
+        }
+
+        if (entry.isSymbolicLink()) {
+            continue
+        }
+
+        const absolutePath = join(directoryPath, entry.name)
+        const relativePath = relative(vaultPath, absolutePath)
+            .split('\\')
+            .join('/')
+
+        if (entry.isDirectory()) {
+            const children = await scanDirectory(
+                vaultPath,
+                absolutePath
+            )
+
+            if (children.length > 0) {
+                nodes.push({
+                    type: 'folder',
+                    name: entry.name,
+                    relativePath,
+                    children
+                })
+            }
+
+            continue
+        }
+
+        if (
+            !entry.isFile() ||
+            extname(entry.name).toLowerCase() !== '.md'
+        ) {
+            continue
+        }
+
+        const fileStats = await stat(absolutePath)
+
+        if (fileStats.size === 0) {
+            continue
+        }
+
+        const category = classifyBookFile(relativePath)
+
+        const fileData: BookNodeData = {
+            type: 'file',
+            name: basename(entry.name, extname(entry.name)),
+            relativePath,
+            category,
+            modifiedAt: fileStats.mtime.toISOString()
+        }
+
+        if (category === 'final') {
+            const content = await readFile(absolutePath, 'utf-8')
+
+            Object.assign(fileData, {
+                wordCount: await countWords(content)
+            })
+        }
+
+        nodes.push(fileData)
+    }
+
+    return nodes
+}
+
+export async function scanVault(): Promise<BookData[]> {
+    const vaultPath = await getVaultPath()
+
+    if (!vaultPath) {
+        throw new Error('Nenhum Vault do Obsidian foi selecionado.')
+    }
+
+    const absoluteVaultPath = resolve(vaultPath)
+    const vaultStats = await stat(absoluteVaultPath)
+
+    if (!vaultStats.isDirectory()) {
+        throw new Error('O Vault configurado não é uma pasta válida.')
+    }
+
+    const entries = await readdir(absoluteVaultPath, {
+        withFileTypes: true
+    })
+
+    const books: BookData[] = []
+
+    for (const entry of entries) {
+        if (
+            !entry.isDirectory() ||
+            entry.name.startsWith('.') ||
+            entry.isSymbolicLink()
+        ) {
+            continue
+        }
+
+        const bookPath = join(absoluteVaultPath, entry.name)
+
+        const children = await scanDirectory(
+            absoluteVaultPath,
+            bookPath
+        )
+
+        if (children.length > 0) {
+            books.push({
+                name: entry.name,
+                relativePath: entry.name,
+                children
+            })
+        }
+    }
+
+    return books
+}
+
+export async function readMarkdown(
+    relativePath: string
+): Promise<string> {
+    const vaultPath = await getVaultPath()
+
+    if (!vaultPath) {
+        throw new Error('Nenhum Vault do Obsidian foi selecionado.')
+    }
+
+    if (
+        typeof relativePath !== 'string' ||
+        !relativePath.trim()
+    ) {
+        throw new Error('Caminho do arquivo inválido.')
+    }
+
+    const absoluteVaultPath = await realpath(resolve(vaultPath))
+    const absoluteFilePath = resolve(
+        absoluteVaultPath,
+        relativePath
+    )
+
+    const resolvedRelativePath = relative(
+        absoluteVaultPath,
+        absoluteFilePath
+    )
+
+    if (
+        isAbsolute(relativePath) ||
+        resolvedRelativePath === '..' ||
+        resolvedRelativePath.startsWith(`..${process.platform === 'win32' ? '\\' : '/'}`)
+    ) {
+        throw new Error('Acesso fora do Vault não permitido.')
+    }
+
+    if (extname(absoluteFilePath).toLowerCase() !== '.md') {
+        throw new Error('Somente arquivos Markdown podem ser lidos.')
+    }
+
+    const realFilePath = await realpath(absoluteFilePath)
+    const realRelativePath = relative(
+        absoluteVaultPath,
+        realFilePath
+    )
+
+    if (
+        realRelativePath === '..' ||
+        realRelativePath.startsWith(`..${process.platform === 'win32' ? '\\' : '/'}`) ||
+        isAbsolute(realRelativePath)
+    ) {
+        throw new Error('Acesso fora do Vault não permitido.')
+    }
+
+    const fileStats = await stat(realFilePath)
+
+    if (!fileStats.isFile()) {
+        throw new Error('O caminho informado não é um arquivo.')
+    }
+
+    return readFile(realFilePath, 'utf-8')
 }
