@@ -175,7 +175,7 @@ function startTimerInterval(): void {
         return
     }
 
-lastTickAt = Date.now()
+    lastTickAt = Date.now()
 
     timerInterval = setInterval(() => {
         if (tickPromise) {
@@ -193,6 +193,8 @@ function stopTimerInterval(): void {
         clearInterval(timerInterval)
         timerInterval = null
     }
+
+    lastTickAt = null
 }
 
 async function stopTimerAndWaitForTick(): Promise<void> {
