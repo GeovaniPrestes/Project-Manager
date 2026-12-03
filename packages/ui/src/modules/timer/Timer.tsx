@@ -51,7 +51,7 @@ function Timer() {
         const unsubscribe = window.timerApi.onUpdate(updatedSession => {
             setSession(
                 updatedSession.status === 'running' ||
-                updatedSession.status === 'paused'
+                    updatedSession.status === 'paused'
                     ? updatedSession
                     : null
             )
@@ -125,12 +125,19 @@ function Timer() {
 
         try {
             await action()
-        } catch (err) {
-            setError(
+        } catch (err: unknown) {
+            console.error('[Timer] Erro na operação:', err)
+
+            const message =
                 err instanceof Error
                     ? err.message
-                    : 'Não foi possível executar a operação.'
-            )
+                    : typeof err === 'string'
+                        ? err
+                        : err && typeof err === 'object' && 'message' in err
+                            ? String(err.message)
+                            : 'Não foi possível executar a operação.'
+
+            setError(message)
         } finally {
             setProcessing(false)
         }
@@ -222,10 +229,10 @@ function Timer() {
                                             ? session.focusDurationSeconds
                                             : session.breakDurationSeconds) -
                                             session.remainingSeconds) /
-                                            (session.phase === 'focus'
-                                                ? session.focusDurationSeconds
-                                                : session.breakDurationSeconds) *
-                                            100
+                                        (session.phase === 'focus'
+                                            ? session.focusDurationSeconds
+                                            : session.breakDurationSeconds) *
+                                        100
                                     )
                                 )}%`
                             }}
