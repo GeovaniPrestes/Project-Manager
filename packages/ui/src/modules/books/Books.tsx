@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
     BookOpen,
     Folder,
@@ -8,6 +8,7 @@ import {
     AlertCircle,
     ChevronDown,
     ChevronRight,
+    ChevronLeft,
     ArrowLeft
 } from 'lucide-react'
 import ReactMarkdown, { type Components } from 'react-markdown'
@@ -24,6 +25,193 @@ interface BookTreeProps {
     nodes: BookNodeData[]
     onSelectFile: (relativePath: string) => void
     selectedFile: string | null
+}
+
+interface BookAssetImageProps {
+    src?: string
+    alt?: string
+    sourceFile: string
+}
+
+function BookAssetImage({
+    src,
+    alt,
+    sourceFile
+}: BookAssetImageProps) {
+    const [imageUrl, setImageUrl] = useState<string | null>(null)
+    const [failed, setFailed] = useState(false)
+
+    useEffect(() => {
+        let active = true
+
+        async function loadImage() {
+            setImageUrl(null)
+            setFailed(false)
+
+            if (!src) {
+                setFailed(true)
+                return
+            }
+
+            if (/^https?:\/\//i.test(src)) {
+                setImageUrl(src)
+                return
+            }
+
+            let target = src
+
+            if (target.startsWith('obsidian-asset:')) {
+                try {
+                    target = decodeURIComponent(
+                        target.replace('obsidian-asset:', '')
+                    )
+                } catch {
+                    setFailed(true)
+                    return
+                }
+            }
+
+            const candidates = resolveAssetCandidates(
+                target,
+                sourceFile
+            )
+
+            if (candidates.length === 0) {
+                setFailed(true)
+                return
+            }
+
+            for (const relativePath of candidates) {
+                try {
+                    const asset = await window.booksApi.readAsset(relativePath)
+
+                    if (!active) return
+
+                    setImageUrl(
+                        `data:${asset.mimeType};base64,${asset.data}`
+                    )
+                    return
+                } catch {
+                    // Tenta o próximo caminho possível.
+                }
+            }
+
+            if (active) {
+                setFailed(true)
+            }
+        }
+
+        void loadImage()
+
+        return () => {
+            active = false
+        }
+    }, [src, sourceFile])
+
+    if (failed) {
+        return (
+            <span className="books-asset-error">
+                Não foi possível carregar a imagem: {alt || src || 'arquivo'}
+            </span>
+        )
+    }
+
+    if (!imageUrl) {
+        return (
+            <span className="books-asset-loading">
+                Carregando imagem...
+            </span>
+        )
+    }
+
+    return (
+        <img
+            src={imageUrl}
+            alt={alt || ''}
+            loading="lazy"
+        />
+    )
+}
+
+function resolveAssetCandidates(
+    target: string,
+    sourceFile: string
+): string[] {
+    let decodedTarget: string
+
+    try {
+        decodedTarget = decodeURIComponent(target)
+    } catch {
+        decodedTarget = target
+    }
+
+    decodedTarget = decodedTarget
+        .replace(/\\/g, '/')
+        .split('#')[0]
+        .split('?')[0]
+        .trim()
+
+    if (!decodedTarget) {
+        return []
+    }
+
+    const vaultRootPath = decodedTarget.startsWith('/')
+    const cleanTarget = decodedTarget.replace(/^\/+/, '')
+
+    const sourceDirectory = sourceFile
+        .split('/')
+        .slice(0, -1)
+
+    const baseSegments = vaultRootPath
+        ? []
+        : [...sourceDirectory]
+
+    function normalizePath(
+        base: string[],
+        targetPath: string
+    ): string | null {
+        const segments = [...base]
+
+        for (const segment of targetPath.split('/')) {
+            if (!segment || segment === '.') {
+                continue
+            }
+
+            if (segment === '..') {
+                if (segments.length === 0) {
+                    return null
+                }
+
+                segments.pop()
+                continue
+            }
+
+            segments.push(segment)
+        }
+
+        return segments.join('/')
+    }
+
+    const candidates: string[] = []
+
+    const relativePath = normalizePath(
+        baseSegments,
+        cleanTarget
+    )
+
+    if (relativePath) {
+        candidates.push(relativePath)
+    }
+
+    if (!vaultRootPath && !cleanTarget.startsWith('../')) {
+        const rootPath = normalizePath([], cleanTarget)
+
+        if (rootPath && !candidates.includes(rootPath)) {
+            candidates.push(rootPath)
+        }
+    }
+
+    return candidates
 }
 
 function BookTree({
@@ -80,9 +268,8 @@ function BookTree({
                     <button
                         key={node.relativePath}
                         type="button"
-                        className={`books-tree-file ${
-                            selectedFile === node.relativePath ? 'selected' : ''
-                        }`}
+                        className={`books-tree-file ${selectedFile === node.relativePath ? 'selected' : ''
+                            }`}
                         onClick={() => onSelectFile(node.relativePath)}
                     >
                         <FileText size={15} />
@@ -106,7 +293,9 @@ function BookTree({
     )
 }
 
-function getAllFiles(nodes: BookNodeData[]): Extract<BookNodeData, { type: 'file' }>[] {
+function getAllFiles(
+    nodes: BookNodeData[]
+): Extract<BookNodeData, { type: 'file' }>[] {
     const files: Extract<BookNodeData, { type: 'file' }>[] = []
 
     for (const node of nodes) {
@@ -121,7 +310,15 @@ function getAllFiles(nodes: BookNodeData[]): Extract<BookNodeData, { type: 'file
 }
 
 function normalizeWikiTarget(target: string): string {
-    return decodeURIComponent(target)
+    let decodedTarget = target
+
+    try {
+        decodedTarget = decodeURIComponent(target)
+    } catch {
+        // Mantém o caminho original se não for uma codificação válida.
+    }
+
+    return decodedTarget
         .replace(/\\/g, '/')
         .replace(/\.md$/i, '')
         .replace(/#.*$/, '')
@@ -138,6 +335,8 @@ function Books() {
     const [scanning, setScanning] = useState(false)
     const [reading, setReading] = useState(false)
     const [error, setError] = useState<string | null>(null)
+
+    const readRequestId = useRef(0)
 
     async function loadBooks() {
         setScanning(true)
@@ -158,6 +357,8 @@ function Books() {
     }
 
     async function openFile(relativePath: string) {
+        const requestId = ++readRequestId.current
+
         setSelectedFile(relativePath)
         setReading(true)
         setError(null)
@@ -165,15 +366,22 @@ function Books() {
 
         try {
             const content = await window.booksApi.readMarkdown(relativePath)
-            setMarkdown(content)
+
+            if (requestId === readRequestId.current) {
+                setMarkdown(content)
+            }
         } catch (err) {
-            setError(
-                err instanceof Error
-                    ? err.message
-                    : 'Não foi possível ler o capítulo.'
-            )
+            if (requestId === readRequestId.current) {
+                setError(
+                    err instanceof Error
+                        ? err.message
+                        : 'Não foi possível ler o capítulo.'
+                )
+            }
         } finally {
-            setReading(false)
+            if (requestId === readRequestId.current) {
+                setReading(false)
+            }
         }
     }
 
@@ -207,6 +415,8 @@ function Books() {
             const path = await window.booksApi.selectVault()
 
             if (path) {
+                readRequestId.current++
+
                 setVaultPath(path)
                 setSelectedFile(null)
                 setMarkdown('')
@@ -277,12 +487,31 @@ function Books() {
                     {children}
                 </a>
             )
-        }
+        },
+
+        img: ({ src, alt }) => (
+            <BookAssetImage
+                src={src}
+                alt={alt}
+                sourceFile={selectedFile || ''}
+            />
+        )
     }
 
     function prepareMarkdown(content: string): string {
-        return content.replace(
-            /!?\[\[([^\]]+)\]\]/g,
+        const withEmbeds = content.replace(
+            /!\[\[([^\]]+)\]\]/g,
+            (_match, rawTarget: string) => {
+                const [target, alias] = rawTarget.split('|')
+                const cleanTarget = target.trim()
+                const label = (alias || cleanTarget).trim()
+
+                return `![${label}](obsidian-asset:${encodeURIComponent(cleanTarget)})`
+            }
+        )
+
+        return withEmbeds.replace(
+            /\[\[([^\]]+)\]\]/g,
             (_match, rawTarget: string) => {
                 const [target, alias] = rawTarget.split('|')
                 const label = (alias || target).trim()
@@ -301,6 +530,29 @@ function Books() {
     }
 
     const totalBooks = books.length
+
+    const currentBook = books.find(book =>
+        getAllFiles(book.children).some(
+            file => file.relativePath === selectedFile
+        )
+    )
+
+    const currentBookFiles = currentBook
+        ? getAllFiles(currentBook.children)
+        : []
+
+    const currentFileIndex = currentBookFiles.findIndex(
+        file => file.relativePath === selectedFile
+    )
+
+    const previousFile = currentFileIndex > 0
+        ? currentBookFiles[currentFileIndex - 1]
+        : null
+
+    const nextFile = currentFileIndex >= 0 &&
+        currentFileIndex < currentBookFiles.length - 1
+        ? currentBookFiles[currentFileIndex + 1]
+        : null
 
     return (
         <div className="books-page">
@@ -420,6 +672,7 @@ function Books() {
                                         type="button"
                                         className="books-reader-back"
                                         onClick={() => {
+                                            readRequestId.current++
                                             setSelectedFile(null)
                                             setMarkdown('')
                                             setError(null)
@@ -432,6 +685,36 @@ function Books() {
                                     <span>
                                         {selectedFile.split('/').pop()?.replace(/\.md$/i, '')}
                                     </span>
+
+                                    <div className="books-reader-navigation">
+                                        <button
+                                            type="button"
+                                            disabled={!previousFile || reading}
+                                            title="Capítulo anterior"
+                                            onClick={() => {
+                                                if (previousFile) {
+                                                    void openFile(previousFile.relativePath)
+                                                }
+                                            }}
+                                        >
+                                            <ChevronLeft size={18} />
+                                            Anterior
+                                        </button>
+
+                                        <button
+                                            type="button"
+                                            disabled={!nextFile || reading}
+                                            title="Próximo capítulo"
+                                            onClick={() => {
+                                                if (nextFile) {
+                                                    void openFile(nextFile.relativePath)
+                                                }
+                                            }}
+                                        >
+                                            Próximo
+                                            <ChevronRight size={18} />
+                                        </button>
+                                    </div>
                                 </div>
 
                                 <div className="books-reader-content">
@@ -444,6 +727,23 @@ function Books() {
                                             <ReactMarkdown
                                                 remarkPlugins={[remarkGfm]}
                                                 components={markdownComponents}
+                                                urlTransform={(url) => {
+                                                    if (
+                                                        url.startsWith('obsidian-asset:') ||
+                                                        url.startsWith('obsidian-link:')
+                                                    ) {
+                                                        return url
+                                                    }
+
+                                                    if (
+                                                        /^[a-z][a-z0-9+.-]*:/i.test(url) &&
+                                                        !/^(https?|mailto|irc|ircs|xmpp):/i.test(url)
+                                                    ) {
+                                                        return ''
+                                                    }
+
+                                                    return url
+                                                }}
                                             >
                                                 {prepareMarkdown(markdown)}
                                             </ReactMarkdown>
