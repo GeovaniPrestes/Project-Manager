@@ -16,6 +16,7 @@ let timerInterval: ReturnType<typeof setInterval> | null = null
 let isTicking = false
 let tickPromise: Promise<void> | null = null
 let lastTickAt: number | null = null
+let isStartingSession = false
 
 const FOCUS_DURATION_SECONDS = 50 * 60
 const BREAK_DURATION_SECONDS = 10 * 60
@@ -213,67 +214,79 @@ export async function getActiveTimerSession() {
     return session ? session.toJSON() : null
 }
 
+
 export async function startTimerSession(data: CreateTimerSessionData) {
-    validateId(data.projectId)
-
-    if (data.taskId !== undefined && data.taskId !== null) {
-        validateId(data.taskId)
+    if (isStartingSession) {
+        throw new Error('Já existe uma solicitação de início do Timer em processamento.')
     }
 
-    const activeSession = await getActiveTimerSession()
+    isStartingSession = true
 
-    if (activeSession) {
-        throw new Error(
-            'Já existe uma sessão do Timer em andamento ou pausada.'
-        )
-    }
+    try {
+        validateId(data.projectId)
 
-    const project = await Project.findByPk(data.projectId)
-
-    if (!project) {
-        throw new Error('Projeto não encontrado ou excluído.')
-    }
-
-    if (project.status !== 'active') {
-        throw new Error('Não é possível iniciar o Timer em um projeto inativo.')
-    }
-
-    if (project.type === 'commission') {
-        validateCommissionStartTime()
-    }
-
-    if (data.taskId !== undefined && data.taskId !== null) {
-        const task = await Task.findByPk(data.taskId)
-
-        if (!task) {
-            throw new Error('Tarefa não encontrada ou excluída.')
+        if (data.taskId !== undefined && data.taskId !== null) {
+            validateId(data.taskId)
         }
 
-        if (task.projectId !== data.projectId) {
+        const activeSession = await getActiveTimerSession()
+
+        if (activeSession) {
             throw new Error(
-                'A tarefa selecionada não pertence ao projeto informado.'
+                'Já existe uma sessão do Timer em andamento ou pausada.'
             )
         }
+
+        const project = await Project.findByPk(data.projectId)
+
+        if (!project) {
+            throw new Error('Projeto não encontrado ou excluído.')
+        }
+
+        if (project.status !== 'active') {
+            throw new Error('Não é possível iniciar o Timer em um projeto inativo.')
+        }
+
+        if (project.type === 'commission') {
+            validateCommissionStartTime()
+        }
+
+        if (data.taskId !== undefined && data.taskId !== null) {
+            const task = await Task.findByPk(data.taskId)
+
+            if (!task) {
+                throw new Error('Tarefa não encontrada ou excluída.')
+            }
+
+            if (task.projectId !== data.projectId) {
+                throw new Error(
+                    'A tarefa selecionada não pertence ao projeto informado.'
+                )
+            }
+        }
+
+        const session = await TimerSession.create({
+            projectId: data.projectId,
+            taskId: data.taskId ?? null,
+            phase: 'focus',
+            status: 'running',
+            focusDurationSeconds: FOCUS_DURATION_SECONDS,
+            breakDurationSeconds: BREAK_DURATION_SECONDS,
+            remainingSeconds: FOCUS_DURATION_SECONDS,
+            workedSeconds: 0,
+            startedAt: new Date(),
+            endedAt: null
+        })
+
+        notifyTimerUpdate(session)
+        startTimerInterval()
+
+        return session.toJSON()
+    } finally {
+        isStartingSession = false
     }
-
-    const session = await TimerSession.create({
-        projectId: data.projectId,
-        taskId: data.taskId ?? null,
-        phase: 'focus',
-        status: 'running',
-        focusDurationSeconds: FOCUS_DURATION_SECONDS,
-        breakDurationSeconds: BREAK_DURATION_SECONDS,
-        remainingSeconds: FOCUS_DURATION_SECONDS,
-        workedSeconds: 0,
-        startedAt: new Date(),
-        endedAt: null
-    })
-
-    notifyTimerUpdate(session)
-    startTimerInterval()
-
-    return session.toJSON()
 }
+
 
 function validateId(id: number): void {
     if (!Number.isInteger(id) || id <= 0) {
