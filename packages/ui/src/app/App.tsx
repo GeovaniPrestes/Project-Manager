@@ -7,6 +7,7 @@ import Commissions from '../modules/commissions/Commissions'
 import Tasks from '../modules/tasks/Tasks'
 import TimerRecoveryDialog from '../modules/timer/TimerRecoveryDialog'
 import Timer from '../modules/timer/Timer'
+import Books from '../modules/books/Books'
 
 import {
   APP_PAGES,
@@ -21,7 +22,8 @@ const PAGE_COMPONENTS: Partial<Record<AppPage, ComponentType>> = {
   [APP_PAGES.PROJECTS]: Projects,
   [APP_PAGES.COMMISSIONS]: Commissions,
   [APP_PAGES.TASKS]: Tasks,
-  [APP_PAGES.TIMER]: Timer
+  [APP_PAGES.TIMER]: Timer,
+  [APP_PAGES.BOOKS]: Books
 }
 
 function App() {

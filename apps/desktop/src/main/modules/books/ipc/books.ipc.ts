@@ -8,7 +8,7 @@ import {
     setVaultPath,
     scanVault,
     readMarkdown
-} from '../services/bookService.js'
+} from '../services/BookService.js'
 
 export function registerBooksIpc(): void {
     ipcMain.handle(
