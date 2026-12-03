@@ -29,3 +29,10 @@ export const TIMER_IPC_CHANNELS = {
     CANCEL: 'timer:cancel',
     UPDATE: 'timer:update'
 } as const
+
+export const BOOKS_IPC_CHANNELS = {
+    GET_VAULT_PATH: 'books:get-vault-path',
+    SELECT_VAULT: 'books:select-vault',
+    SCAN_VAULT: 'books:scan-vault',
+    READ_MARKDOWN: 'books:read-markdown'
+} as const

@@ -8,8 +8,12 @@ export type { TaskApi } from './contracts/task.js'
 export * from './types/timer.js'
 export type { TimerApi } from './contracts/timer.js'
 
+export * from './types/book.js'
+export type { BooksApi } from './contracts/book.js'
+
 export {
     PROJECT_IPC_CHANNELS,
     TASK_IPC_CHANNELS,
-    TIMER_IPC_CHANNELS
+    TIMER_IPC_CHANNELS,
+    BOOKS_IPC_CHANNELS
 } from './constants/ipc.js'
