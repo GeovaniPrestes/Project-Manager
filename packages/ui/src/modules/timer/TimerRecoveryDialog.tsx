@@ -3,7 +3,6 @@ import { RotateCcw, Trash2, Timer } from 'lucide-react'
 
 import '../../app/styles/timer.css'
 
-
 interface TimerRecoveryDialogProps {
     onRestore: () => Promise<void>
     onDiscard: () => Promise<void>
@@ -55,7 +54,11 @@ function TimerRecoveryDialog({
                 </p>
 
                 {error && (
-                    <div className="timer-recovery-error">
+                    <div
+                        className="timer-recovery-error"
+                        role="alert"
+                        aria-live="assertive"
+                    >
                         {error}
                     </div>
                 )}
