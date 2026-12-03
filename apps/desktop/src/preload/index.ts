@@ -4,9 +4,11 @@ import {
     PROJECT_IPC_CHANNELS,
     TASK_IPC_CHANNELS,
     TIMER_IPC_CHANNELS,
+    BOOKS_IPC_CHANNELS,
     type ProjectApi,
     type TaskApi,
-    type TimerApi
+    type TimerApi,
+    type BooksApi
 } from '@project-manager/shared'
 
 contextBridge.exposeInMainWorld('appInfo', {
@@ -95,6 +97,24 @@ const timerApi: TimerApi = {
     }
 }
 
+const booksApi: BooksApi = {
+    getVaultPath: () =>
+        ipcRenderer.invoke(BOOKS_IPC_CHANNELS.GET_VAULT_PATH),
+
+    selectVault: () =>
+        ipcRenderer.invoke(BOOKS_IPC_CHANNELS.SELECT_VAULT),
+
+    scanVault: () =>
+        ipcRenderer.invoke(BOOKS_IPC_CHANNELS.SCAN_VAULT),
+
+    readMarkdown: (relativePath) =>
+        ipcRenderer.invoke(
+            BOOKS_IPC_CHANNELS.READ_MARKDOWN,
+            relativePath
+        )
+}
+
 contextBridge.exposeInMainWorld('projectApi', projectApi)
 contextBridge.exposeInMainWorld('taskApi', taskApi)
 contextBridge.exposeInMainWorld('timerApi', timerApi)
+contextBridge.exposeInMainWorld('booksApi', booksApi)

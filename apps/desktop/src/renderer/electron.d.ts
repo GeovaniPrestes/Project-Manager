@@ -1,7 +1,8 @@
 import type {
     ProjectApi,
     TaskApi,
-    TimerApi
+    TimerApi,
+    BooksApi
 } from '@project-manager/shared'
 
 export { }
@@ -15,5 +16,6 @@ declare global {
         projectApi: ProjectApi
         taskApi: TaskApi
         timerApi: TimerApi
+        booksApi: BooksApi
     }
 }
