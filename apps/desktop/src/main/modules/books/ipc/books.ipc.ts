@@ -1,4 +1,3 @@
-
 import { dialog, ipcMain } from 'electron'
 import { stat } from 'node:fs/promises'
 
@@ -6,7 +5,9 @@ import { BOOKS_IPC_CHANNELS } from '@project-manager/shared'
 
 import {
     getVaultPath,
-    setVaultPath
+    setVaultPath,
+    scanVault,
+    readMarkdown
 } from '../services/bookService.js'
 
 export function registerBooksIpc(): void {
@@ -33,12 +34,28 @@ export function registerBooksIpc(): void {
             const directory = await stat(selectedPath)
 
             if (!directory.isDirectory()) {
-                throw new Error('O caminho selecionado não é uma pasta válida.')
+                throw new Error(
+                    'O caminho selecionado não é uma pasta válida.'
+                )
             }
 
             await setVaultPath(selectedPath)
 
             return selectedPath
+        }
+    )
+
+    ipcMain.handle(
+        BOOKS_IPC_CHANNELS.SCAN_VAULT,
+        async () => {
+            return scanVault()
+        }
+    )
+
+    ipcMain.handle(
+        BOOKS_IPC_CHANNELS.READ_MARKDOWN,
+        async (_event, relativePath: string) => {
+            return readMarkdown(relativePath)
         }
     )
 }
