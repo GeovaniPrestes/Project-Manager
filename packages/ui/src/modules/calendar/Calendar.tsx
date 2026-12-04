@@ -76,10 +76,43 @@ function Calendar() {
     const today = new Date()
     const visibleDates = getVisibleDates(selectedDate, view)
 
-    const periodLabel = selectedDate.toLocaleDateString('pt-BR', {
-        month: 'long',
-        year: 'numeric'
-    })
+    const periodLabel = (() => {
+        if (view === 'day') {
+            return selectedDate.toLocaleDateString('pt-BR', {
+                weekday: 'long',
+                day: 'numeric',
+                month: 'long',
+                year: 'numeric'
+            })
+        }
+
+        if (view === 'week') {
+            const dates = getVisibleDates(selectedDate, 'week')
+            const first = dates[0]
+            const last = dates[6]
+
+            if (first.getMonth() === last.getMonth()) {
+                return `${first.getDate()} a ${last.getDate()} de ${last.toLocaleDateString('pt-BR', {
+                    month: 'long',
+                    year: 'numeric'
+                })}`
+            }
+
+            return `${first.toLocaleDateString('pt-BR', {
+                day: 'numeric',
+                month: 'short'
+            })} a ${last.toLocaleDateString('pt-BR', {
+                day: 'numeric',
+                month: 'short',
+                year: 'numeric'
+            })}`
+        }
+
+        return selectedDate.toLocaleDateString('pt-BR', {
+            month: 'long',
+            year: 'numeric'
+        })
+    })()
 
     function navigatePeriod(direction: number) {
         const next = new Date(selectedDate)
