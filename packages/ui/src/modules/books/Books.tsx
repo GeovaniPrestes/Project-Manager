@@ -337,20 +337,6 @@ function getTestWordCount(nodes: BookNodeData[]): number {
     }, 0)
 }
 
-function getFinalWordCount(nodes: BookNodeData[]): number {
-    return nodes.reduce((total, node) => {
-        if (node.type === 'file') {
-            return total + (
-                node.category === 'final'
-                    ? node.wordCount ?? 0
-                    : 0
-            )
-        }
-
-        return total + getFinalWordCount(node.children)
-    }, 0)
-}
-
 function normalizeWikiTarget(target: string): string {
     let decodedTarget = target
 

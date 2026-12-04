@@ -645,3 +645,39 @@
     opacity: 0.4;
     cursor: not-allowed;
 }
+
+.books-card-word-counts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-left: auto;
+}
+
+.books-card-word-counts span {
+    padding: 4px 8px;
+    border-radius: 6px;
+    font-size: 10px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.books-word-count-final {
+    background: rgba(69, 169, 133, 0.12);
+    color: #45a985;
+}
+
+.books-word-count-test {
+    background: rgba(214, 155, 98, 0.12);
+    color: #d69b62;
+}
+
+@media (max-width: 600px) {
+    .books-card-header {
+        flex-wrap: wrap;
+    }
+
+    .books-card-word-counts {
+        width: 100%;
+        margin-left: 29px;
+    }
+}
