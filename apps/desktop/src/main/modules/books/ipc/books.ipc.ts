@@ -11,6 +11,7 @@ import {
     readAsset,
     startVaultWatcher
 } from '../services/BookService.js'
+import { exportBookPdf } from '../services/BookPdfService.js'
 
 function notifyVaultChanged(): void {
     for (const window of BrowserWindow.getAllWindows()) {
@@ -80,6 +81,13 @@ export function registerBooksIpc(): void {
         BOOKS_IPC_CHANNELS.READ_ASSET,
         async (_event, relativePath: string) => {
             return readAsset(relativePath)
+        }
+    )
+
+    ipcMain.handle(
+        BOOKS_IPC_CHANNELS.EXPORT_PDF,
+        async (_event, bookRelativePath: string) => {
+            return exportBookPdf(bookRelativePath)
         }
     )
 }
