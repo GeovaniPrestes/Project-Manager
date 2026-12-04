@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
     BookOpen,
     Folder,
@@ -338,7 +338,7 @@ function Books() {
 
     const readRequestId = useRef(0)
 
-    async function loadBooks() {
+    const loadBooks = useCallback(async () => {
         setScanning(true)
         setError(null)
 
@@ -354,7 +354,7 @@ function Books() {
         } finally {
             setScanning(false)
         }
-    }
+    }, [])
 
     async function openFile(relativePath: string) {
         const requestId = ++readRequestId.current
@@ -386,6 +386,10 @@ function Books() {
     }
 
     useEffect(() => {
+        const unsubscribe = window.booksApi.onVaultChanged(() => {
+            void loadBooks()
+        })
+
         async function initialize() {
             try {
                 const path = await window.booksApi.getVaultPath()
@@ -406,7 +410,11 @@ function Books() {
         }
 
         void initialize()
-    }, [])
+
+        return () => {
+            unsubscribe()
+        }
+    }, [loadBooks])
 
     async function handleSelectVault() {
         setError(null)
