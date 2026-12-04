@@ -1,4 +1,4 @@
-import { dialog, ipcMain } from 'electron'
+import { BrowserWindow, dialog, ipcMain } from 'electron'
 import { stat } from 'node:fs/promises'
 
 import { BOOKS_IPC_CHANNELS } from '@project-manager/shared'
@@ -8,8 +8,19 @@ import {
     setVaultPath,
     scanVault,
     readMarkdown,
-    readAsset
+    readAsset,
+    startVaultWatcher
 } from '../services/BookService.js'
+
+function notifyVaultChanged(): void {
+    for (const window of BrowserWindow.getAllWindows()) {
+        if (!window.isDestroyed()) {
+            window.webContents.send(
+                BOOKS_IPC_CHANNELS.VAULT_CHANGED
+            )
+        }
+    }
+}
 
 export function registerBooksIpc(): void {
     ipcMain.handle(
@@ -41,6 +52,7 @@ export function registerBooksIpc(): void {
             }
 
             await setVaultPath(selectedPath)
+            await startVaultWatcher(notifyVaultChanged)
 
             return selectedPath
         }
@@ -49,7 +61,11 @@ export function registerBooksIpc(): void {
     ipcMain.handle(
         BOOKS_IPC_CHANNELS.SCAN_VAULT,
         async () => {
-            return scanVault()
+            const books = await scanVault()
+
+            await startVaultWatcher(notifyVaultChanged)
+
+            return books
         }
     )
 
