@@ -184,7 +184,7 @@ async function scanDirectory(
             modifiedAt: fileStats.mtime.toISOString()
         }
 
-        if (category === 'final') {
+        if (category === 'final' || category === 'test') {
             const content = await readFile(absolutePath, 'utf-8')
 
             Object.assign(fileData, {
@@ -197,6 +197,7 @@ async function scanDirectory(
 
     return nodes
 }
+
 
 export async function scanVault(): Promise<BookData[]> {
     const vaultPath = await getVaultPath()
@@ -218,6 +219,25 @@ export async function scanVault(): Promise<BookData[]> {
 
     const books: BookData[] = []
 
+    async function addBook(
+        directoryPath: string,
+        relativePath: string,
+        name: string
+    ): Promise<void> {
+        const children = await scanDirectory(
+            absoluteVaultPath,
+            directoryPath
+        )
+
+        if (children.length > 0) {
+            books.push({
+                name,
+                relativePath,
+                children
+            })
+        }
+    }
+
     for (const entry of entries) {
         if (
             !entry.isDirectory() ||
@@ -227,20 +247,37 @@ export async function scanVault(): Promise<BookData[]> {
             continue
         }
 
-        const bookPath = join(absoluteVaultPath, entry.name)
+        const directoryPath = join(absoluteVaultPath, entry.name)
 
-        const children = await scanDirectory(
-            absoluteVaultPath,
-            bookPath
-        )
-
-        if (children.length > 0) {
-            books.push({
-                name: entry.name,
-                relativePath: entry.name,
-                children
+        if (entry.name.trim().toLowerCase() === 'livro') {
+            const nestedEntries = await readdir(directoryPath, {
+                withFileTypes: true
             })
+
+            for (const nestedEntry of nestedEntries) {
+                if (
+                    !nestedEntry.isDirectory() ||
+                    nestedEntry.name.startsWith('.') ||
+                    nestedEntry.isSymbolicLink()
+                ) {
+                    continue
+                }
+
+                await addBook(
+                    join(directoryPath, nestedEntry.name),
+                    `${entry.name}/${nestedEntry.name}`,
+                    nestedEntry.name
+                )
+            }
+
+            continue
         }
+
+        await addBook(
+            directoryPath,
+            entry.name,
+            entry.name
+        )
     }
 
     return books
