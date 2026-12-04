@@ -35,7 +35,7 @@ function createDocument(
         content: string
     }[]
 ): string {
-    const chapterSections = chapters.map((chapter, index) => {
+    const chapterSections = chapters.map((chapter) => {
         const content = renderMarkdown(chapter.content)
 
         return `

@@ -9,7 +9,8 @@ import {
     ChevronDown,
     ChevronRight,
     ChevronLeft,
-    ArrowLeft
+    ArrowLeft,
+    FileDown
 } from 'lucide-react'
 import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -363,6 +364,8 @@ function Books() {
     const [scanning, setScanning] = useState(false)
     const [reading, setReading] = useState(false)
     const [error, setError] = useState<string | null>(null)
+    const [exportingBook, setExportingBook] = useState<string | null>(null)
+    const [exportError, setExportError] = useState<string | null>(null)
 
     const readRequestId = useRef(0)
 
@@ -383,6 +386,31 @@ function Books() {
             setScanning(false)
         }
     }, [])
+
+    const handleExportPdf = async (book: BookData) => {
+        try {
+            setExportingBook(book.relativePath)
+            setExportError(null)
+
+            const exported = await window.booksApi.exportPdf(
+                book.relativePath
+            )
+
+            if (exported) {
+                window.alert(
+                    `PDF do livro "${book.name}" exportado com sucesso!`
+                )
+            }
+        } catch (error) {
+            setExportError(
+                error instanceof Error
+                    ? error.message
+                    : 'Não foi possível exportar o PDF.'
+            )
+        } finally {
+            setExportingBook(null)
+        }
+    }
 
     async function openFile(relativePath: string) {
         const requestId = ++readRequestId.current
@@ -630,6 +658,20 @@ function Books() {
                     </button>
                 </div>
             </div>
+            
+            {exportError && (
+                <div className="books-export-error">
+                    <AlertCircle size={16} />
+                    <span>{exportError}</span>
+                    <button
+                        type="button"
+                        onClick={() => setExportError(null)}
+                        aria-label="Fechar mensagem"
+                    >
+                        ×
+                    </button>
+                </div>
+            )}
 
             {error && (
                 <div className="books-error">
@@ -697,6 +739,18 @@ function Books() {
                                                     Teste: {getTestWordCount(book.children).toLocaleString('pt-BR')} palavras
                                                 </span>
                                             </div>
+                                            <button
+                                                type="button"
+                                                className="books-export-button"
+                                                onClick={() => void handleExportPdf(book)}
+                                                disabled={exportingBook !== null}
+                                            >
+                                                <FileDown size={15} />
+
+                                                {exportingBook === book.relativePath
+                                                    ? 'Exportando...'
+                                                    : 'Exportar PDF'}
+                                            </button>
                                         </div>
                                         <BookTree
                                             nodes={book.children}
