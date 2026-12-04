@@ -9,5 +9,6 @@ export interface BooksApi {
     scanVault: () => Promise<BookData[]>
     readMarkdown: (relativePath: string) => Promise<string>
     readAsset: (relativePath: string) => Promise<BookAssetData>
+    exportPdf: (bookRelativePath: string) => Promise<boolean>
     onVaultChanged: (callback: () => void) => () => void
 }

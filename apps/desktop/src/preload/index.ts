@@ -119,6 +119,13 @@ const booksApi: BooksApi = {
             relativePath
         ),
 
+
+    exportPdf: (bookRelativePath) =>
+        ipcRenderer.invoke(
+            BOOKS_IPC_CHANNELS.EXPORT_PDF,
+            bookRelativePath
+        ),
+
     onVaultChanged: (callback) => {
         const listener = () => callback()
 
