@@ -309,6 +309,20 @@ function getAllFiles(
     return files
 }
 
+function getFinalWordCount(nodes: BookNodeData[]): number {
+    return nodes.reduce((total, node) => {
+        if (node.type === 'file') {
+            return total + (
+                node.category === 'final'
+                    ? node.wordCount ?? 0
+                    : 0
+            )
+        }
+
+        return total + getFinalWordCount(node.children)
+    }, 0)
+}
+
 function normalizeWikiTarget(target: string): string {
     let decodedTarget = target
 
@@ -659,6 +673,10 @@ function Books() {
                                         <div className="books-card-header">
                                             <BookOpen size={19} />
                                             <h3>{book.name}</h3>
+
+                                            <span className="books-card-word-count">
+                                                {getFinalWordCount(book.children).toLocaleString('pt-BR')} palavras
+                                            </span>
                                         </div>
 
                                         <BookTree

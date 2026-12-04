@@ -347,7 +347,7 @@ export async function startVaultWatcher(
     vaultWatcher = watch(
         absoluteVaultPath,
         { recursive: true },
-        (_eventType, filename) => {
+        (eventType, filename) => {
             if (filename) {
                 const normalizedPath = filename
                     .toString()
@@ -362,9 +362,11 @@ export async function startVaultWatcher(
                     return
                 }
 
-                if (
-                    !normalizedPath.toLowerCase().endsWith('.md')
-                ) {
+                const isMarkdownFile = normalizedPath
+                    .toLowerCase()
+                    .endsWith('.md')
+
+                if (eventType !== 'rename' && !isMarkdownFile) {
                     return
                 }
             }
