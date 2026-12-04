@@ -1,5 +1,6 @@
 import { app } from 'electron'
 import { mkdir, readFile, writeFile, readdir, stat, realpath } from 'node:fs/promises'
+import { watch, type FSWatcher } from 'node:fs'
 import { join, resolve, relative, extname, basename, isAbsolute } from 'node:path'
 
 import type {
@@ -10,6 +11,26 @@ import type {
 
 const CONFIG_DIRECTORY = 'books'
 const CONFIG_FILE = 'config.json'
+const ASSET_MIME_TYPES: Record<string, string> = {
+    '.png': 'image/png',
+    '.jpg': 'image/jpeg',
+    '.jpeg': 'image/jpeg',
+    '.gif': 'image/gif',
+    '.webp': 'image/webp',
+    '.svg': 'image/svg+xml',
+    '.bmp': 'image/bmp',
+    '.avif': 'image/avif',
+    '.pdf': 'application/pdf',
+    '.mp3': 'audio/mpeg',
+    '.wav': 'audio/wav',
+    '.ogg': 'audio/ogg',
+    '.mp4': 'video/mp4',
+    '.webm': 'video/webm'
+}
+
+let vaultWatcher: FSWatcher | null = null
+let syncTimeout: ReturnType<typeof setTimeout> | null = null
+let watchedVaultPath: string | null = null
 
 interface BooksConfig {
     vaultPath: string | null
@@ -287,21 +308,81 @@ export async function readMarkdown(
     return readFile(realFilePath, 'utf-8')
 }
 
-const ASSET_MIME_TYPES: Record<string, string> = {
-    '.png': 'image/png',
-    '.jpg': 'image/jpeg',
-    '.jpeg': 'image/jpeg',
-    '.gif': 'image/gif',
-    '.webp': 'image/webp',
-    '.svg': 'image/svg+xml',
-    '.bmp': 'image/bmp',
-    '.avif': 'image/avif',
-    '.pdf': 'application/pdf',
-    '.mp3': 'audio/mpeg',
-    '.wav': 'audio/wav',
-    '.ogg': 'audio/ogg',
-    '.mp4': 'video/mp4',
-    '.webm': 'video/webm'
+export function stopVaultWatcher(): void {
+    if (syncTimeout) {
+        clearTimeout(syncTimeout)
+        syncTimeout = null
+    }
+
+    vaultWatcher?.close()
+    vaultWatcher = null
+    watchedVaultPath = null
+}
+
+export async function startVaultWatcher(
+    onChange: () => void
+): Promise<void> {
+    const vaultPath = await getVaultPath()
+
+    if (!vaultPath) {
+        stopVaultWatcher()
+        return
+    }
+
+    const absoluteVaultPath = await realpath(resolve(vaultPath))
+    const vaultStats = await stat(absoluteVaultPath)
+
+    if (!vaultStats.isDirectory()) {
+        throw new Error('O Vault configurado não é uma pasta válida.')
+    }
+
+    if (watchedVaultPath === absoluteVaultPath && vaultWatcher) {
+        return
+    }
+
+    stopVaultWatcher()
+
+    watchedVaultPath = absoluteVaultPath
+
+    vaultWatcher = watch(
+        absoluteVaultPath,
+        { recursive: true },
+        (_eventType, filename) => {
+            if (filename) {
+                const normalizedPath = filename
+                    .toString()
+                    .split('\\')
+                    .join('/')
+
+                if (
+                    normalizedPath.split('/').some(
+                        part => part.startsWith('.')
+                    )
+                ) {
+                    return
+                }
+
+                if (
+                    !normalizedPath.toLowerCase().endsWith('.md')
+                ) {
+                    return
+                }
+            }
+
+            if (syncTimeout) {
+                clearTimeout(syncTimeout)
+            }
+
+            syncTimeout = setTimeout(() => {
+                syncTimeout = null
+                onChange()
+            }, 400)
+        }
+    )
+
+    vaultWatcher.on('error', () => {
+        stopVaultWatcher()
+    })
 }
 
 export async function readAsset(
