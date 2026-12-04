@@ -117,7 +117,23 @@ const booksApi: BooksApi = {
         ipcRenderer.invoke(
             BOOKS_IPC_CHANNELS.READ_ASSET,
             relativePath
+        ),
+
+    onVaultChanged: (callback) => {
+        const listener = () => callback()
+
+        ipcRenderer.on(
+            BOOKS_IPC_CHANNELS.VAULT_CHANGED,
+            listener
         )
+
+        return () => {
+            ipcRenderer.removeListener(
+                BOOKS_IPC_CHANNELS.VAULT_CHANGED,
+                listener
+            )
+        }
+    }
 }
 
 contextBridge.exposeInMainWorld('projectApi', projectApi)
