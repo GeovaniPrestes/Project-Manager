@@ -198,7 +198,6 @@ async function scanDirectory(
     return nodes
 }
 
-
 export async function scanVault(): Promise<BookData[]> {
     const vaultPath = await getVaultPath()
 
@@ -281,6 +280,76 @@ export async function scanVault(): Promise<BookData[]> {
     }
 
     return books
+}
+
+export async function getFinalChapters(
+    bookRelativePath: string
+): Promise<{
+    bookName: string
+    chapters: {
+        name: string
+        relativePath: string
+        content: string
+    }[]
+}> {
+    const books = await scanVault()
+
+    const book = books.find(
+        item => item.relativePath === bookRelativePath
+    )
+
+    if (!book) {
+        throw new Error('Livro não encontrado no Vault.')
+    }
+
+    const files: {
+        name: string
+        relativePath: string
+    }[] = []
+
+    function collectFinalFiles(nodes: BookNodeData[]): void {
+        for (const node of nodes) {
+            if (node.type === 'folder') {
+                collectFinalFiles(node.children)
+                continue
+            }
+
+            if (node.category === 'final') {
+                files.push({
+                    name: node.name,
+                    relativePath: node.relativePath
+                })
+            }
+        }
+    }
+
+    collectFinalFiles(book.children)
+
+    files.sort((a, b) =>
+        a.relativePath.localeCompare(
+            b.relativePath,
+            'pt-BR',
+            { numeric: true, sensitivity: 'base' }
+        )
+    )
+
+    if (files.length === 0) {
+        throw new Error(
+            'Este livro não possui capítulos classificados como Final.'
+        )
+    }
+
+    const chapters = await Promise.all(
+        files.map(async file => ({
+            ...file,
+            content: await readMarkdown(file.relativePath)
+        }))
+    )
+
+    return {
+        bookName: book.name,
+        chapters
+    }
 }
 
 export async function readMarkdown(
