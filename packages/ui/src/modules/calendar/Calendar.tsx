@@ -118,7 +118,18 @@ function Calendar() {
         const next = new Date(selectedDate)
 
         if (view === 'month') {
+            const currentDay = next.getDate()
+
+            next.setDate(1)
             next.setMonth(next.getMonth() + direction)
+
+            const lastDay = new Date(
+                next.getFullYear(),
+                next.getMonth() + 1,
+                0
+            ).getDate()
+
+            next.setDate(Math.min(currentDay, lastDay))
         } else if (view === 'week') {
             next.setDate(next.getDate() + direction * 7)
         } else {
@@ -204,7 +215,10 @@ function Calendar() {
             </div>
 
             <div className={`calendar-grid ${view}`}>
-                {WEEK_DAYS.map(day => (
+                {(view === 'day'
+                    ? [selectedDate.toLocaleDateString('pt-BR', { weekday: 'long' })]
+                    : WEEK_DAYS
+                ).map(day => (
                     <div
                         key={day}
                         className="calendar-weekday"
